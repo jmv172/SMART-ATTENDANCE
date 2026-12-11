@@ -4,160 +4,465 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#101c35">
-    <title>J-SPARK | Smart Attendance</title>
+    <meta name="theme-color" content="#07152f">
+
+    <title>J-SPARK | Smart Attendance V3</title>
+
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
 <div class="app">
 
+    <!-- SIDEBAR -->
     <aside class="sidebar">
+
         <div class="brand">
-            <div class="brand-logo">JS</div>
+            <div class="brand-icon">✦</div>
             <div>
                 <h2>J-SPARK</h2>
                 <small>SMART ATTENDANCE</small>
             </div>
         </div>
 
-        <nav>
-            <a href="#dashboard" class="active">Dashboard</a>
-            <a href="#schools">Schools</a>
-            <a href="#classes">Classes</a>
-            <a href="#students">Students</a>
-            <a href="#devices">Device Connection</a>
-            <a href="#attendance">Attendance</a>
-            <a href="#reports">Reports</a>
+        <nav class="navigation">
+
+            <a href="#dashboard" class="nav-link active">
+                <span>⌂</span> Dashboard
+            </a>
+
+            <a href="#schools" class="nav-link">
+                <span>🏫</span> Schools
+            </a>
+
+            <a href="#classes" class="nav-link">
+                <span>▤</span> Classes
+            </a>
+
+            <a href="#students" class="nav-link">
+                <span>♙</span> Students
+            </a>
+
+            <a href="#devices" class="nav-link">
+                <span>⌘</span> Device Connection
+            </a>
+
+            <a href="#attendance" class="nav-link">
+                <span>✓</span> Attendance
+            </a>
+
+            <a href="#reports" class="nav-link">
+                <span>▧</span> Reports
+            </a>
+
+            <a href="#settings" class="nav-link">
+                <span>⚙</span> Settings
+            </a>
+
         </nav>
 
-        <div class="sidebar-footer">
+        <div class="sidebar-bottom">
+            <p>Learn • Attend • Excel</p>
             <small>J-SPARK EDUCATION TECHNOLOGY</small>
-            <p>Smart Attendance V3.0</p>
+            <small>VERSION 3.0</small>
         </div>
+
     </aside>
 
+
+    <!-- MAIN CONTENT -->
     <main class="main-content">
 
         <header class="topbar">
+
             <div>
-                <h1>Smart Attendance</h1>
-                <p>School attendance management centre</p>
+                <p class="eyebrow">SMART EDUCATION PLATFORM</p>
+                <h1>Dashboard</h1>
             </div>
-            <div class="admin-label">ADMIN PANEL</div>
+
+            <div class="topbar-right">
+                <span id="systemStatus" class="system-status">
+                    ● Frontend Ready
+                </span>
+
+                <div class="admin-profile">
+                    <span class="avatar">JS</span>
+                    <span>Administrator</span>
+                </div>
+            </div>
+
         </header>
 
-        <section id="dashboard" class="welcome">
-            <h2>Welcome to J-SPARK</h2>
-            <p>Manage your school, students and attendance devices.</p>
+
+        <!-- DASHBOARD -->
+        <section id="dashboard" class="hero">
+
+            <div class="hero-content">
+                <p class="eyebrow">WELCOME TO THE FUTURE</p>
+
+                <h2>J-SPARK<br>
+                    <span>SMART ATTENDANCE</span>
+                </h2>
+
+                <p>
+                    Smart. Secure. Reliable.<br>
+                    Building a smarter school together.
+                </p>
+
+                <a href="#devices" class="hero-button">
+                    Configure Your Devices →
+                </a>
+            </div>
+
+            <div class="hero-art">
+                <div class="anime-placeholder">
+                    <span>✦</span>
+                    <h3>J-SPARK</h3>
+                    <p>AI ANIME BACKGROUND</p>
+                    <small>Artwork will be added in a later step.</small>
+                </div>
+            </div>
+
         </section>
 
-        <section class="stats">
-            <div class="stat-card">
+
+        <!-- STATISTICS -->
+        <section class="stats-grid">
+
+            <div class="stat-card blue">
                 <span>Total Students</span>
                 <h2 id="totalStudents">0</h2>
+                <small>Registered students</small>
             </div>
-            <div class="stat-card">
+
+            <div class="stat-card green">
                 <span>Present Today</span>
                 <h2 id="presentStudents">0</h2>
+                <small>Verified attendance</small>
             </div>
-            <div class="stat-card">
+
+            <div class="stat-card red">
                 <span>Absent Today</span>
                 <h2 id="absentStudents">0</h2>
+                <small>Not yet verified</small>
             </div>
-            <div class="stat-card">
+
+            <div class="stat-card purple">
                 <span>Connected Devices</span>
                 <h2 id="connectedDevices">0</h2>
+                <small>Verified devices</small>
             </div>
+
         </section>
 
+
+        <!-- DEVICE CONNECTION -->
         <section id="devices" class="panel">
-            <h2>Device Connection Centre</h2>
-            <p>Configure your Flask server and NodeMCU ESP8266.</p>
 
-            <div class="connection-grid">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">HARDWARE CONFIGURATION</p>
+                    <h2>Device Connection Centre</h2>
+                    <p>Configure your Flask server and NodeMCU ESP8266.</p>
+                </div>
 
-                <div class="connection-box">
-                    <h3>Flask Server</h3>
+                <span class="connection-indicator" id="deviceOverview">
+                    Not connected
+                </span>
+            </div>
+
+            <div class="device-grid">
+
+                <!-- FLASK -->
+                <div class="device-card">
+
+                    <div class="device-title">
+                        <span class="device-icon">▣</span>
+                        <div>
+                            <h3>Flask Server</h3>
+                            <small>Attendance backend</small>
+                        </div>
+                    </div>
 
                     <label for="flaskHost">Flask Host Address</label>
-                    <input id="flaskHost"
-                           type="url"
-                           placeholder="https://your-server.example.com">
+
+                    <input
+                        type="url"
+                        id="flaskHost"
+                        placeholder="https://your-flask-host.com"
+                    >
 
                     <label for="privateKey">Private Authentication Key</label>
-                    <input id="privateKey"
-                           type="password"
-                           placeholder="Enter your private key"
-                           autocomplete="off">
 
-                    <button id="connectFlask" type="button">
-                        Connect Flask Server
+                    <input
+                        type="password"
+                        id="privateKey"
+                        placeholder="Enter private key"
+                        autocomplete="off"
+                    >
+
+                    <button id="connectFlask" class="primary-button">
+                        Test Flask Connection
                     </button>
 
-                    <p id="flaskStatus" class="status">
-                        Server disconnected
+                    <p id="flaskStatus" class="device-status">
+                        Not verified
                     </p>
+
                 </div>
 
-                <div class="connection-box">
-                    <h3>NodeMCU ESP8266</h3>
+
+                <!-- ESP8266 -->
+                <div class="device-card">
+
+                    <div class="device-title">
+                        <span class="device-icon">⌘</span>
+                        <div>
+                            <h3>NodeMCU ESP8266</h3>
+                            <small>RFID attendance device</small>
+                        </div>
+                    </div>
 
                     <label for="espIP">NodeMCU IP Address</label>
-                    <input id="espIP"
-                           type="text"
-                           placeholder="192.168.4.1">
 
-                    <button id="connectESP" type="button">
-                        Connect ESP8266
+                    <input
+                        type="text"
+                        id="espIP"
+                        placeholder="192.168.4.1"
+                    >
+
+                    <label for="deviceName">Device Name</label>
+
+                    <input
+                        type="text"
+                        id="deviceName"
+                        placeholder="Main Entrance Reader"
+                    >
+
+                    <button id="connectESP" class="primary-button">
+                        Test Device Connection
                     </button>
 
-                    <p id="espStatus" class="status">
-                        Device disconnected
+                    <p id="espStatus" class="device-status">
+                        Not verified
                     </p>
+
                 </div>
 
             </div>
+
         </section>
 
+
+        <!-- SCHOOL MANAGEMENT -->
         <section id="schools" class="panel">
-            <h2>School Management</h2>
-            <input id="schoolName" placeholder="Enter school name">
-            <button id="addSchool" type="button">Add School</button>
-            <div id="schoolList"></div>
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">ORGANIZATION</p>
+                    <h2>School Management</h2>
+                    <p>Create and manage your school.</p>
+                </div>
+            </div>
+
+            <div class="management-form">
+                <input
+                    type="text"
+                    id="schoolName"
+                    placeholder="Enter school name"
+                >
+
+                <button id="addSchool" class="primary-button">
+                    + Add School
+                </button>
+            </div>
+
+            <div id="schoolList" class="management-list">
+                <p>No schools registered yet.</p>
+            </div>
+
         </section>
 
+
+        <!-- CLASS MANAGEMENT -->
         <section id="classes" class="panel">
-            <h2>Class Management</h2>
-            <input id="className" placeholder="Enter class name">
-            <button id="addClass" type="button">Add Class</button>
-            <div id="classList"></div>
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">ACADEMIC ORGANIZATION</p>
+                    <h2>Class Management</h2>
+                    <p>Create classes under your selected school.</p>
+                </div>
+            </div>
+
+            <div class="management-form">
+
+                <select id="selectedSchool">
+                    <option value="">Select School</option>
+                </select>
+
+                <input
+                    type="text"
+                    id="className"
+                    placeholder="Enter class name"
+                >
+
+                <button id="addClass" class="primary-button">
+                    + Add Class
+                </button>
+
+            </div>
+
+            <div id="classList" class="management-list">
+                <p>No classes registered yet.</p>
+            </div>
+
         </section>
 
+
+        <!-- STUDENT MANAGEMENT -->
         <section id="students" class="panel">
-            <h2>Student Management</h2>
-            <p>Student registration and class-list upload will be implemented here.</p>
-            <input type="file" id="studentFile" accept=".csv,.xlsx">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">STUDENT RECORDS</p>
+                    <h2>Student Management</h2>
+                    <p>Register students and import class lists.</p>
+                </div>
+            </div>
+
+            <div class="management-form">
+
+                <input
+                    type="text"
+                    id="studentName"
+                    placeholder="Student full name"
+                >
+
+                <input
+                    type="text"
+                    id="studentNumber"
+                    placeholder="Student number"
+                >
+
+                <input
+                    type="text"
+                    id="studentUID"
+                    placeholder="RFID card UID"
+                >
+
+                <button id="addStudent" class="primary-button">
+                    + Register Student
+                </button>
+
+            </div>
+
+            <label for="studentFile">Import student list (CSV)</label>
+
+            <input
+                type="file"
+                id="studentFile"
+                accept=".csv"
+            >
+
+            <div id="studentList" class="management-list">
+                <p>No students registered yet.</p>
+            </div>
+
         </section>
 
+
+        <!-- ATTENDANCE -->
         <section id="attendance" class="panel">
-            <h2>Attendance Records</h2>
-            <p>Arrival and departure records will appear here.</p>
-            <div id="attendanceRecords"></div>
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">DAILY RECORDS</p>
+                    <h2>Attendance Monitoring</h2>
+                    <p>Monitor student arrival and departure.</p>
+                </div>
+            </div>
+
+            <div class="table-container">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Student Number</th>
+                            <th>Arrival</th>
+                            <th>Departure</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="attendanceRecords">
+                        <tr>
+                            <td colspan="5">
+                                No attendance records available.
+                            </td>
+                        </tr>
+                    </tbody>
+
+                </table>
+
+            </div>
+
         </section>
 
+
+        <!-- REPORTS -->
         <section id="reports" class="panel">
+
+            <p class="eyebrow">ANALYTICS</p>
             <h2>Attendance Reports</h2>
-            <p>Attendance reports and statistics will be implemented here.</p>
+
+            <p>
+                Generate daily, weekly and monthly attendance reports.
+            </p>
+
+            <button id="exportReport" class="primary-button">
+                Export Attendance CSV
+            </button>
+
         </section>
 
-        <footer>
-            © 2026 J-SPARK Education Technology
+
+        <!-- SETTINGS -->
+        <section id="settings" class="panel">
+
+            <p class="eyebrow">SYSTEM CONFIGURATION</p>
+            <h2>Settings</h2>
+
+            <p>
+                Manage dashboard preferences and system information.
+            </p>
+
+            <div class="settings-info">
+                <span>Application</span>
+                <strong>J-SPARK Smart Attendance</strong>
+
+                <span>Version</span>
+                <strong>3.0</strong>
+
+                <span>Platform</span>
+                <strong>GitHub Pages</strong>
+            </div>
+
+        </section>
+
+
+        <footer class="footer">
+            © 2026 J-SPARK Education Technology.
+            <span>Building a Smarter School Together.</span>
         </footer>
 
     </main>
+
 </div>
 
 <script src="script.js"></script>
+
 </body>
 </html>
