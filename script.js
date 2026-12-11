@@ -1,588 +1,393 @@
 
-/* ==========================================
-   J-SPARK SMART ATTENDANCE V3
-   SUPABASE DATABASE APPLICATION
-========================================== */
+const API_BASE_URL = window.JSPARK_API_URL || "";
 
-const state = {
-    user: null,
-    schools: [],
-    classes: [],
-    students: [],
-    selectedSchoolId: "",
-    selectedClassId: ""
-};
+const sections = document.querySelectorAll(".section");
+const navLinks = document.querySelectorAll(".nav-link");
 
-const $ = (id) => document.getElementById(id);
+function showSection(sectionId) {
+    sections.forEach(section => {
+        section.classList.toggle("active", section.id === sectionId);
+    });
 
-function showMessage(message) {
-    alert(message);
+    navLinks.forEach(link => {
+        link.classList.toggle(
+            "active",
+            link.dataset.section === sectionId
+        );
+    });
 }
 
-function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;"
-    })[char]);
+navLinks.forEach(link => {
+    link.addEventListener("click", event => {
+        event.preventDefault();
+        const sectionId = link.dataset.section;
+        if (sectionId) showSection(sectionId);
+    });
+});
+
+async function apiRequest(path, options = {}) {
+    if (!API_BASE_URL) {
+        throw new Error("Backend URL has not been configured yet.");
+    }
+
+    const { data: { session } } = await window.supabaseClient.auth.getSession();
+
+    if (!session) {
+        window.location.href = "login.html";
+        throw new Error("Please log in again.");
+    }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${session.access_token}`,
+            ...(options.headers || {})
+        }
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(result.error || "Request failed.");
+    }
+
+    return result;
 }
 
-function setText(id, value) {
-    const element = $(id);
-    if (element) element.textContent = value;
+function showMessage(message, isError = false) {
+    let element = document.getElementById("app-message");
+
+    if (!element) {
+        element = document.createElement("div");
+        element.id = "app-message";
+        element.style.cssText = `
+            position:fixed;
+            right:20px;
+            bottom:20px;
+            padding:14px 20px;
+            border-radius:10px;
+            z-index:9999;
+            color:white;
+            background:${isError ? "#a72c49" : "#147b61"};
+            box-shadow:0 5px 25px #0005;
+        `;
+        document.body.appendChild(element);
+    }
+
+    element.textContent = message;
+    element.style.background = isError ? "#a72c49" : "#147b61";
+    element.style.display = "block";
+
+    setTimeout(() => {
+        element.style.display = "none";
+    }, 4000);
 }
 
-/* ==========================================
-   AUTHENTICATION
-========================================== */
+function getValue(id) {
+    return document.getElementById(id)?.value.trim() || "";
+}
 
-async function initializeApp() {
-    const { data, error } = await supabaseClient.auth.getUser();
+async function loadDashboard() {
+    try {
+        const data = await apiRequest("/api/dashboard");
 
-    if (error || !data.user) {
-        window.location.replace("login.html");
+        document.getElementById("total-schools").textContent =
+            data.schools ?? 0;
+
+        document.getElementById("total-classes").textContent =
+            data.classes ?? 0;
+
+        document.getElementById("total-students").textContent =
+            data.students ?? 0;
+
+        document.getElementById("today-present").textContent =
+            data.present_today ?? 0;
+
+    } catch (error) {
+        showMessage(error.message, true);
+    }
+}
+
+async function addSchool(event) {
+    event.preventDefault();
+
+    const schoolName = getValue("school-name");
+
+    if (!schoolName) {
+        showMessage("Enter the school name.", true);
         return;
     }
 
-    state.user = data.user;
+    try {
+        await apiRequest("/api/schools", {
+            method: "POST",
+            body: JSON.stringify({ school_name: schoolName })
+        });
 
-    await loadSchools();
-    await loadStatistics();
-    updateSystemStatus();
+        event.target.reset();
+        showMessage("School added successfully.");
+        await loadSchools();
+        await loadDashboard();
+
+    } catch (error) {
+        showMessage(error.message, true);
+    }
 }
-
-/* ==========================================
-   SCHOOL MANAGEMENT
-========================================== */
 
 async function loadSchools() {
-    const { data, error } = await supabaseClient
-        .from("schools")
-        .select("*")
-        .order("created_at", { ascending: true });
+    try {
+        const result = await apiRequest("/api/schools");
+        const select = document.getElementById("class-school");
 
-    if (error) {
-        showMessage("Could not load schools: " + error.message);
-        return;
+        if (select) {
+            select.innerHTML = '<option value="">Select school</option>';
+
+            result.schools.forEach(school => {
+                const option = document.createElement("option");
+                option.value = school.id;
+                option.textContent = school.school_name;
+                select.appendChild(option);
+            });
+        }
+
+    } catch (error) {
+        showMessage(error.message, true);
     }
-
-    state.schools = data || [];
-
-    const schoolSelect = $("selectedSchool");
-
-    if (schoolSelect) {
-        schoolSelect.innerHTML =
-            '<option value="">Select a school</option>';
-
-        state.schools.forEach((school) => {
-            const option = document.createElement("option");
-            option.value = school.id;
-            option.textContent = school.school_name;
-            schoolSelect.appendChild(option);
-        });
-    }
-
-    renderSchools();
-    await loadClasses();
 }
 
-function renderSchools() {
-    const container = $("schoolList");
-    if (!container) return;
+async function addClass(event) {
+    event.preventDefault();
 
-    container.innerHTML = "";
+    const schoolId = getValue("class-school");
+    const className = getValue("class-name");
 
-    if (!state.schools.length) {
-        container.textContent = "No schools added yet.";
+    if (!schoolId || !className) {
+        showMessage("Select a school and enter a class name.", true);
         return;
     }
 
-    state.schools.forEach((school) => {
-        const item = document.createElement("div");
-        item.className = "school-item";
-        item.innerHTML = `
-            <strong>${escapeHTML(school.school_name)}</strong>
-            <button type="button" data-school-id="${school.id}">
-                Select
-            </button>
-        `;
-
-        item.querySelector("button").addEventListener("click", async () => {
-            state.selectedSchoolId = school.id;
-
-            if ($("selectedSchool")) {
-                $("selectedSchool").value = school.id;
-            }
-
-            await loadClasses();
+    try {
+        await apiRequest("/api/classes", {
+            method: "POST",
+            body: JSON.stringify({
+                school_id: schoolId,
+                class_name: className
+            })
         });
 
-        container.appendChild(item);
-    });
-}
+        event.target.reset();
+        showMessage("Class added successfully.");
+        await loadClasses();
+        await loadDashboard();
 
-async function addSchool() {
-    const name = $("schoolName")?.value.trim();
-
-    if (!name) {
-        showMessage("Enter the school name.");
-        return;
+    } catch (error) {
+        showMessage(error.message, true);
     }
-
-    const { error } = await supabaseClient
-        .from("schools")
-        .insert({
-            school_name: name,
-            owner_id: state.user.id
-        });
-
-    if (error) {
-        showMessage("School could not be saved: " + error.message);
-        return;
-    }
-
-    $("schoolName").value = "";
-    await loadSchools();
-    await loadStatistics();
-
-    showMessage("School saved successfully!");
 }
-
-/* ==========================================
-   CLASS MANAGEMENT
-========================================== */
 
 async function loadClasses() {
-    const schoolSelect = $("selectedSchool");
+    try {
+        const result = await apiRequest("/api/classes");
+        const select = document.getElementById("student-class");
 
-    if (schoolSelect?.value) {
-        state.selectedSchoolId = schoolSelect.value;
+        if (select) {
+            select.innerHTML = '<option value="">Select class</option>';
+
+            result.classes.forEach(item => {
+                const option = document.createElement("option");
+                option.value = item.id;
+                option.textContent = item.class_name;
+                select.appendChild(option);
+            });
+        }
+
+    } catch (error) {
+        showMessage(error.message, true);
     }
-
-    const schoolId = state.selectedSchoolId;
-
-    state.classes = [];
-    state.selectedClassId = "";
-
-    if (!schoolId) {
-        renderClasses();
-        renderStudents([]);
-        updateClassSelector();
-        return;
-    }
-
-    const { data, error } = await supabaseClient
-        .from("classes")
-        .select("*")
-        .eq("school_id", schoolId)
-        .order("created_at", { ascending: true });
-
-    if (error) {
-        showMessage("Could not load classes: " + error.message);
-        return;
-    }
-
-    state.classes = data || [];
-
-    renderClasses();
-    updateClassSelector();
-    renderStudents([]);
 }
 
-function renderClasses() {
-    const container = $("classList");
-    if (!container) return;
+async function addStudent(event) {
+    event.preventDefault();
 
-    container.innerHTML = "";
+    const classId = getValue("student-class");
+    const studentNumber = getValue("student-number");
+    const fullName = getValue("student-name");
+    const rfidUid = getValue("student-rfid");
 
-    if (!state.classes.length) {
-        container.textContent = "No classes available.";
+    if (!classId || !studentNumber || !fullName) {
+        showMessage("Complete the required student fields.", true);
         return;
     }
 
-    state.classes.forEach((classItem) => {
-        const item = document.createElement("div");
-        item.className = "class-item";
-
-        item.innerHTML = `
-            <strong>${escapeHTML(classItem.class_name)}</strong>
-            <button type="button" data-class-id="${classItem.id}">
-                Open Class
-            </button>
-        `;
-
-        item.querySelector("button").addEventListener("click", async () => {
-            state.selectedClassId = classItem.id;
-            updateClassSelector();
-            await loadStudents();
+    try {
+        await apiRequest("/api/students", {
+            method: "POST",
+            body: JSON.stringify({
+                class_id: classId,
+                student_number: studentNumber,
+                full_name: fullName,
+                rfid_uid: rfidUid || null
+            })
         });
 
-        container.appendChild(item);
-    });
-}
+        event.target.reset();
+        showMessage("Student added successfully.");
+        await loadStudents();
+        await loadDashboard();
 
-async function addClass() {
-    const name = $("className")?.value.trim();
-    const schoolId = $("selectedSchool")?.value;
-
-    if (!schoolId) {
-        showMessage("Select a school first.");
-        return;
-    }
-
-    if (!name) {
-        showMessage("Enter the class name.");
-        return;
-    }
-
-    const { error } = await supabaseClient
-        .from("classes")
-        .insert({
-            school_id: schoolId,
-            class_name: name
-        });
-
-    if (error) {
-        showMessage("Class could not be saved: " + error.message);
-        return;
-    }
-
-    $("className").value = "";
-    state.selectedSchoolId = schoolId;
-
-    await loadClasses();
-    await loadStatistics();
-
-    showMessage("Class saved successfully!");
-}
-
-/* ==========================================
-   STUDENT CLASS SELECTOR
-========================================== */
-
-function createStudentClassSelector() {
-    if ($("studentClass")) return;
-
-    const studentName = $("studentName");
-    const addButton = $("addStudent");
-
-    if (!studentName || !addButton) return;
-
-    const label = document.createElement("label");
-    label.htmlFor = "studentClass";
-    label.textContent = "Select student class";
-
-    const select = document.createElement("select");
-    select.id = "studentClass";
-    select.innerHTML = '<option value="">Select a class</option>';
-
-    studentName.parentNode.insertBefore(label, studentName);
-    studentName.parentNode.insertBefore(select, studentName);
-
-    // Keep the selector near the student registration fields.
-    select.style.display = "block";
-    select.style.width = "100%";
-    select.style.marginBottom = "12px";
-    select.style.padding = "10px";
-}
-
-function updateClassSelector() {
-    const select = $("studentClass");
-    if (!select) return;
-
-    select.innerHTML = '<option value="">Select a class</option>';
-
-    state.classes.forEach((classItem) => {
-        const option = document.createElement("option");
-        option.value = classItem.id;
-        option.textContent = classItem.class_name;
-        select.appendChild(option);
-    });
-
-    if (state.selectedClassId) {
-        select.value = state.selectedClassId;
+    } catch (error) {
+        showMessage(error.message, true);
     }
 }
-
-/* ==========================================
-   STUDENT MANAGEMENT
-========================================== */
 
 async function loadStudents() {
-    const classId = $("studentClass")?.value || state.selectedClassId;
+    try {
+        const result = await apiRequest("/api/students");
+        const body = document.getElementById("students-table-body");
 
-    if (!classId) {
-        renderStudents([]);
-        return;
-    }
+        if (!body) return;
 
-    state.selectedClassId = classId;
+        body.replaceChildren();
 
-    const { data, error } = await supabaseClient
-        .from("students")
-        .select("*")
-        .eq("class_id", classId)
-        .order("full_name", { ascending: true });
+        result.students.forEach(student => {
+            const row = document.createElement("tr");
 
-    if (error) {
-        showMessage("Could not load students: " + error.message);
-        return;
-    }
+            [
+                student.student_number,
+                student.full_name,
+                student.class_name || "—",
+                student.rfid_uid || "Not assigned"
+            ].forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value ?? "—";
+                row.appendChild(cell);
+            });
 
-    state.students = data || [];
-
-    renderStudents(state.students);
-    await loadStatistics();
-}
-
-function renderStudents(students) {
-    const container = $("studentList");
-    if (!container) return;
-
-    container.innerHTML = "";
-
-    if (!students.length) {
-        container.textContent = "No students registered in this class.";
-        return;
-    }
-
-    students.forEach((student) => {
-        const item = document.createElement("div");
-        item.className = "student-item";
-
-        item.innerHTML = `
-            <strong>${escapeHTML(student.full_name)}</strong>
-            <span>Student No: ${escapeHTML(student.student_number)}</span>
-            <span>RFID: ${escapeHTML(student.rfid_uid)}</span>
-        `;
-
-        container.appendChild(item);
-    });
-}
-
-async function addStudent() {
-    const fullName = $("studentName")?.value.trim();
-    const studentNumber = $("studentNumber")?.value.trim();
-    const rfidUID = $("studentUID")?.value.trim();
-    const classId = $("studentClass")?.value;
-
-    if (!fullName || !studentNumber || !rfidUID || !classId) {
-        showMessage("Complete all student fields and select a class.");
-        return;
-    }
-
-    const { error } = await supabaseClient
-        .from("students")
-        .insert({
-            class_id: classId,
-            full_name: fullName,
-            student_number: studentNumber,
-            rfid_uid: rfidUID
+            body.appendChild(row);
         });
 
-    if (error) {
-        showMessage("Student could not be saved: " + error.message);
-        return;
+    } catch (error) {
+        showMessage(error.message, true);
     }
-
-    $("studentName").value = "";
-    $("studentNumber").value = "";
-    $("studentUID").value = "";
-
-    state.selectedClassId = classId;
-
-    await loadStudents();
-    await loadStatistics();
-
-    showMessage("Student registered successfully!");
 }
 
-/* ==========================================
-   CSV STUDENT IMPORT
-   Required headers:
-   full_name,student_number,rfid_uid
-========================================== */
+async function loadAttendance() {
+    try {
+        const result = await apiRequest("/api/attendance");
+        const body = document.getElementById("attendance-table-body");
 
-async function importStudents(event) {
-    const file = event.target.files?.[0];
-    const classId = $("studentClass")?.value;
+        if (!body) return;
 
-    if (!file) return;
+        body.replaceChildren();
 
-    if (!classId) {
-        showMessage("Select a class before importing students.");
-        event.target.value = "";
+        result.attendance.forEach(record => {
+            const row = document.createElement("tr");
+
+            const values = [
+                record.student_name,
+                record.student_number,
+                record.attendance_date,
+                record.arrival_at || "Not recorded",
+                record.departure_at || "Not recorded"
+            ];
+
+            values.forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value ?? "—";
+                row.appendChild(cell);
+            });
+
+            body.appendChild(row);
+        });
+
+    } catch (error) {
+        showMessage(error.message, true);
+    }
+}
+
+async function connectDevice(event) {
+    event.preventDefault();
+
+    const deviceName = getValue("device-name");
+    const espIp = getValue("esp-ip");
+
+    if (!deviceName || !espIp) {
+        showMessage("Enter the device name and IP address.", true);
         return;
     }
 
-    const text = await file.text();
-    const lines = text.split(/\r?\n/).filter(line => line.trim());
+    try {
+        const result = await apiRequest("/api/devices", {
+            method: "POST",
+            body: JSON.stringify({
+                device_name: deviceName,
+                esp_ip: espIp
+            })
+        });
 
-    if (lines.length < 2) {
-        showMessage("CSV file has no student records.");
-        event.target.value = "";
-        return;
-    }
+        event.target.reset();
 
-    const headers = lines[0].split(",").map(h =>
-        h.trim().toLowerCase()
-    );
-
-    const nameIndex = headers.indexOf("full_name");
-    const numberIndex = headers.indexOf("student_number");
-    const uidIndex = headers.indexOf("rfid_uid");
-
-    if ([nameIndex, numberIndex, uidIndex].includes(-1)) {
         showMessage(
-            "CSV needs these headers: full_name,student_number,rfid_uid"
+            result.device_key
+                ? `Device registered. Save its key securely now: ${result.device_key}`
+                : "Device registered successfully."
         );
-        event.target.value = "";
-        return;
+
+        await loadDevices();
+
+    } catch (error) {
+        showMessage(error.message, true);
     }
-
-    const rows = lines.slice(1).map(line => {
-        const columns = line.split(",");
-
-        return {
-            class_id: classId,
-            full_name: columns[nameIndex]?.trim(),
-            student_number: columns[numberIndex]?.trim(),
-            rfid_uid: columns[uidIndex]?.trim()
-        };
-    }).filter(row =>
-        row.full_name && row.student_number && row.rfid_uid
-    );
-
-    if (!rows.length) {
-        showMessage("No valid student rows were found.");
-        event.target.value = "";
-        return;
-    }
-
-    const { error } = await supabaseClient
-        .from("students")
-        .insert(rows);
-
-    if (error) {
-        showMessage("Import failed: " + error.message);
-    } else {
-        showMessage(rows.length + " students imported successfully.");
-        await loadStudents();
-    }
-
-    event.target.value = "";
 }
 
-/* ==========================================
-   DASHBOARD STATISTICS
-========================================== */
+async function loadDevices() {
+    try {
+        const result = await apiRequest("/api/devices");
+        const body = document.getElementById("devices-table-body");
 
-async function loadStatistics() {
-    const { count, error } = await supabaseClient
-        .from("students")
-        .select("*", { count: "exact", head: true });
+        if (!body) return;
 
-    if (!error) {
-        setText("totalStudents", count ?? 0);
+        body.replaceChildren();
+
+        result.devices.forEach(device => {
+            const row = document.createElement("tr");
+
+            [
+                device.device_name,
+                device.esp_ip || "Not configured",
+                device.is_active ? "Active" : "Inactive"
+            ].forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+
+            body.appendChild(row);
+        });
+
+    } catch (error) {
+        showMessage(error.message, true);
     }
-
-    // Attendance totals will be connected when scan APIs are ready.
-    setText("presentStudents", "—");
-    setText("absentStudents", "—");
-    setText("connectedDevices", "0");
 }
-
-function updateSystemStatus() {
-    setText("systemStatus", "Authenticated");
-    setText("flaskStatus", "Backend not connected");
-    setText("espStatus", "Hardware not verified");
-}
-
-/* ==========================================
-   DEVICE CONFIGURATION
-   This saves no device connection yet.
-========================================== */
-
-function configureESP() {
-    const ip = $("espIP")?.value.trim();
-    const name = $("deviceName")?.value.trim();
-
-    const validIP = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(ip);
-
-    if (!validIP || !name) {
-        showMessage("Enter a valid ESP8266 IP address and device name.");
-        return;
-    }
-
-    showMessage(
-        "Device details accepted. The ESP8266 has not been connected or verified yet."
-    );
-}
-
-/* ==========================================
-   EXPORT STUDENT LIST
-========================================== */
-
-function exportStudents() {
-    const rows = [
-        ["Full Name", "Student Number", "RFID UID"],
-        ...state.students.map(student => [
-            student.full_name,
-            student.student_number,
-            student.rfid_uid
-        ])
-    ];
-
-    if (rows.length === 1) {
-        showMessage("There are no students to export.");
-        return;
-    }
-
-    const csv = rows.map(row =>
-        row.map(value =>
-            '"' + String(value).replace(/"/g, '""') + '"'
-        ).join(",")
-    ).join("\n");
-
-    const blob = new Blob([csv], {
-        type: "text/csv;charset=utf-8;"
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "JSPARK-students.csv";
-    link.click();
-
-    URL.revokeObjectURL(url);
-}
-
-/* ==========================================
-   EVENT LISTENERS
-========================================== */
 
 document.addEventListener("DOMContentLoaded", async () => {
-    createStudentClassSelector();
+    document.getElementById("school-form")
+        ?.addEventListener("submit", addSchool);
 
-    $("addSchool")?.addEventListener("click", addSchool);
-    $("addClass")?.addEventListener("click", addClass);
-    $("addStudent")?.addEventListener("click", addStudent);
+    document.getElementById("class-form")
+        ?.addEventListener("submit", addClass);
 
-    $("selectedSchool")?.addEventListener("change", async (event) => {
-        state.selectedSchoolId = event.target.value;
-        await loadClasses();
-    });
+    document.getElementById("student-form")
+        ?.addEventListener("submit", addStudent);
 
-    $("studentClass")?.addEventListener("change", loadStudents);
+    document.getElementById("device-form")
+        ?.addEventListener("submit", connectDevice);
 
-    $("studentFile")?.addEventListener("change", importStudents);
-
-    $("connectESP")?.addEventListener("click", configureESP);
-
-    $("exportReport")?.addEventListener("click", exportStudents);
-
-    await initializeApp();
+    await loadDashboard();
+    await loadSchools();
+    await loadClasses();
+    await loadStudents();
+    await loadAttendance();
+    await loadDevices();
 });
