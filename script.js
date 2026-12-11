@@ -1,60 +1,582 @@
 
-/* ==========================================
+/* ============================================
    J-SPARK SMART ATTENDANCE V3
-   Main Dashboard Controller
-========================================== */
+   Functional Frontend Controller
+============================================ */
 
 "use strict";
 
-// ------------------------------------------
-// APPLICATION STATE
-// ------------------------------------------
+// ============================================
+// 1. APPLICATION STATE
+// ============================================
 
-const appState = {
+const state = {
+    schools: [],
+    classes: [],
+    students: [],
+    selectedSchool: "",
+    selectedClass: "",
     flaskHost: "",
-    espIP: "",
     authToken: null,
     flaskConnected: false,
-    schools: [],
-    selectedSchool: null,
-    classes: []
+    espIP: ""
 };
 
-// ------------------------------------------
-// ELEMENTS
-// ------------------------------------------
+const $ = id => document.getElementById(id);
 
-const $ = (id) => document.getElementById(id);
+// ============================================
+// 2. BROWSER STORAGE
+// ============================================
 
-const flaskHostInput = $("flaskHost");
-const privateKeyInput = $("privateKey");
-const espIPInput = $("espIP");
+function loadData() {
+    try {
+        state.schools = JSON.parse(
+            localStorage.getItem("jspark_schools") || "[]"
+        );
 
-const flaskStatus = $("flaskStatus");
-const espStatus = $("espStatus");
+        state.classes = JSON.parse(
+            localStorage.getItem("jspark_classes") || "[]"
+        );
+    } catch {
+        state.schools = [];
+        state.classes = [];
+    }
 
-// ------------------------------------------
-// STATUS DISPLAY
-// ------------------------------------------
+    renderSchools();
+    renderClasses();
+}
 
-function setStatus(element, message, success = false) {
+function saveData() {
+    localStorage.setItem(
+        "jspark_schools",
+        JSON.stringify(state.schools)
+    );
+
+    localStorage.setItem(
+        "jspark_classes",
+        JSON.stringify(state.classes)
+    );
+}
+
+// ============================================
+// 3. STATUS MESSAGES
+// ============================================
+
+function status(element, message, success = false) {
     if (!element) return;
 
     element.textContent = message;
-    element.style.color = success ? "#15803d" : "#b45309";
-    element.style.background = success ? "#dcfce7" : "#fef3c7";
+
+    element.style.color = success
+        ? "#13d89a"
+        : "#ffbc57";
 }
 
-// ------------------------------------------
-// FLASK HOST VALIDATION
-// ------------------------------------------
+// ============================================
+// 4. SCHOOL MANAGEMENT
+// ============================================
+
+function addSchool() {
+    const input = $("schoolName");
+    const name = input.value.trim();
+
+    if (!name) {
+        alert("Please enter the school name.");
+        return;
+    }
+
+    const exists = state.schools.some(
+        school => school.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (exists) {
+        alert("This school already exists.");
+        return;
+    }
+
+    const school = {
+        id: crypto.randomUUID(),
+        name
+    };
+
+    state.schools.push(school);
+    state.selectedSchool = school.id;
+
+    saveData();
+
+    input.value = "";
+
+    renderSchools();
+    renderClasses();
+    updateStatistics();
+
+    alert("School added successfully!");
+}
+
+function renderSchools() {
+    const list = $("schoolList");
+    const selector = $("selectedSchool");
+
+    list.replaceChildren();
+
+    selector.replaceChildren();
+
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = "Select School";
+
+    selector.appendChild(defaultOption);
+
+    state.schools.forEach(school => {
+
+        const option = document.createElement("option");
+
+        option.value = school.id;
+        option.textContent = school.name;
+
+        selector.appendChild(option);
+
+        const card = document.createElement("button");
+
+        card.type = "button";
+        card.textContent =
+            (school.id === state.selectedSchool ? "✓ " : "") +
+            school.name;
+
+        card.className = "primary-button";
+
+        card.style.marginBottom = "8px";
+        card.style.background =
+            school.id === state.selectedSchool
+                ? "#087bff"
+                : "#19335e";
+
+        card.addEventListener("click", () => {
+            selectSchool(school.id);
+        });
+
+        list.appendChild(card);
+    });
+
+    if (state.schools.length === 0) {
+        list.textContent = "No schools registered yet.";
+    }
+
+    selector.value = state.selectedSchool;
+}
+
+function selectSchool(id) {
+    state.selectedSchool = id;
+    state.selectedClass = "";
+
+    renderSchools();
+    renderClasses();
+    updateStudentClassSelector();
+    renderStudents();
+}
+
+// ============================================
+// 5. CLASS MANAGEMENT
+// ============================================
+
+function addClass() {
+    const name = $("className").value.trim();
+
+    if (!state.selectedSchool) {
+        alert("Add and select a school first.");
+        return;
+    }
+
+    if (!name) {
+        alert("Enter a class name.");
+        return;
+    }
+
+    const exists = state.classes.some(item =>
+        item.schoolId === state.selectedSchool &&
+        item.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (exists) {
+        alert("This class already exists in this school.");
+        return;
+    }
+
+    const newClass = {
+        id: crypto.randomUUID(),
+        schoolId: state.selectedSchool,
+        name
+    };
+
+    state.classes.push(newClass);
+    state.selectedClass = newClass.id;
+
+    $("className").value = "";
+
+    saveData();
+
+    renderClasses();
+    updateStudentClassSelector();
+
+    alert("Class created successfully!");
+}
+
+function renderClasses() {
+    const list = $("classList");
+
+    list.replaceChildren();
+
+    const classes = state.classes.filter(
+        item => item.schoolId === state.selectedSchool
+    );
+
+    if (classes.length === 0) {
+        list.textContent = "No classes registered yet.";
+    }
+
+    classes.forEach(item => {
+
+        const card = document.createElement("button");
+
+        card.type = "button";
+        card.textContent =
+            (item.id === state.selectedClass ? "✓ " : "") +
+            item.name;
+
+        card.className = "primary-button";
+        card.style.marginBottom = "8px";
+
+        card.addEventListener("click", () => {
+            state.selectedClass = item.id;
+
+            renderClasses();
+            updateStudentClassSelector();
+            renderStudents();
+        });
+
+        list.appendChild(card);
+    });
+}
+
+// ============================================
+// 6. STUDENT CLASS SELECTOR
+// ============================================
+
+function createStudentClassSelector() {
+    const button = $("addStudent");
+
+    if (!button) return;
+
+    const select = document.createElement("select");
+
+    select.id = "studentClass";
+    select.setAttribute("aria-label", "Select student class");
+
+    const label = document.createElement("label");
+    label.textContent = "Select Student Class";
+
+    button.parentElement.insertBefore(label, button);
+    button.parentElement.insertBefore(select, button);
+
+    select.addEventListener("change", () => {
+        state.selectedClass = select.value;
+        renderStudents();
+    });
+
+    updateStudentClassSelector();
+}
+
+function updateStudentClassSelector() {
+    const selector = $("studentClass");
+
+    if (!selector) return;
+
+    selector.replaceChildren();
+
+    const classes = state.classes.filter(
+        item => item.schoolId === state.selectedSchool
+    );
+
+    const option = document.createElement("option");
+
+    option.value = "";
+    option.textContent = "Select Class";
+
+    selector.appendChild(option);
+
+    classes.forEach(item => {
+        const classOption = document.createElement("option");
+
+        classOption.value = item.id;
+        classOption.textContent = item.name;
+
+        selector.appendChild(classOption);
+    });
+
+    selector.value = state.selectedClass;
+}
+
+// ============================================
+// 7. STUDENT REGISTRATION
+// ============================================
+
+function addStudent() {
+    const name = $("studentName").value.trim();
+    const number = $("studentNumber").value.trim();
+    const uid = $("studentUID").value.trim().toUpperCase();
+
+    const classId = $("studentClass").value;
+
+    if (!state.selectedSchool) {
+        alert("Select a school first.");
+        return;
+    }
+
+    if (!classId) {
+        alert("Select a class first.");
+        return;
+    }
+
+    if (!name || !number || !uid) {
+        alert("Complete all student information.");
+        return;
+    }
+
+    const duplicate = state.students.some(
+        student =>
+            student.number.toLowerCase() === number.toLowerCase() ||
+            student.uid === uid
+    );
+
+    if (duplicate) {
+        alert("Student number or RFID UID already exists.");
+        return;
+    }
+
+    const student = {
+        id: crypto.randomUUID(),
+        name,
+        number,
+        uid,
+        schoolId: state.selectedSchool,
+        classId,
+        arrival: "",
+        departure: "",
+        attendance: "Not verified"
+    };
+
+    state.students.push(student);
+
+    $("studentName").value = "";
+    $("studentNumber").value = "";
+    $("studentUID").value = "";
+
+    renderStudents();
+    updateStatistics();
+
+    alert("Student registered successfully!");
+}
+
+function renderStudents() {
+    const list = $("studentList");
+
+    list.replaceChildren();
+
+    const students = state.students.filter(
+        student =>
+            student.schoolId === state.selectedSchool &&
+            student.classId === state.selectedClass
+    );
+
+    if (students.length === 0) {
+        list.textContent = "No students in this class yet.";
+        return;
+    }
+
+    students.forEach(student => {
+
+        const card = document.createElement("div");
+
+        card.style.padding = "14px";
+        card.style.marginBottom = "8px";
+        card.style.borderRadius = "9px";
+        card.style.background = "rgba(0,120,255,0.10)";
+
+        const name = document.createElement("strong");
+        name.textContent = student.name;
+
+        const details = document.createElement("p");
+
+        details.textContent =
+            "Student No: " + student.number +
+            " | RFID: " + student.uid;
+
+        card.appendChild(name);
+        card.appendChild(details);
+
+        list.appendChild(card);
+    });
+}
+
+// ============================================
+// 8. CSV IMPORT
+// Expected columns:
+// full_name,student_number,rfid_uid
+// ============================================
+
+function parseCSV(text) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let quoted = false;
+
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+
+        if (char === '"') {
+            if (quoted && text[i + 1] === '"') {
+                cell += '"';
+                i++;
+            } else {
+                quoted = !quoted;
+            }
+        } else if (char === "," && !quoted) {
+            row.push(cell.trim());
+            cell = "";
+        } else if (
+            (char === "\n" || char === "\r") &&
+            !quoted
+        ) {
+            if (char === "\r" && text[i + 1] === "\n") {
+                i++;
+            }
+
+            row.push(cell.trim());
+
+            if (row.some(value => value !== "")) {
+                rows.push(row);
+            }
+
+            row = [];
+            cell = "";
+        } else {
+            cell += char;
+        }
+    }
+
+    row.push(cell.trim());
+
+    if (row.some(value => value !== "")) {
+        rows.push(row);
+    }
+
+    return rows;
+}
+
+async function importStudents(event) {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    if (!state.selectedSchool || !state.selectedClass) {
+        alert("Select a school and class before importing.");
+        event.target.value = "";
+        return;
+    }
+
+    try {
+        const content = await file.text();
+        const rows = parseCSV(content);
+
+        if (rows.length < 2) {
+            throw new Error("CSV file has no student records.");
+        }
+
+        const headers = rows[0].map(
+            header => header.toLowerCase().trim()
+        );
+
+        const nameIndex = headers.indexOf("full_name");
+        const numberIndex = headers.indexOf("student_number");
+        const uidIndex = headers.indexOf("rfid_uid");
+
+        if (nameIndex < 0 || numberIndex < 0 || uidIndex < 0) {
+            throw new Error(
+                "Required headers: full_name, student_number, rfid_uid"
+            );
+        }
+
+        let imported = 0;
+
+        for (const row of rows.slice(1)) {
+
+            const name = row[nameIndex] || "";
+            const number = row[numberIndex] || "";
+            const uid = (row[uidIndex] || "").toUpperCase();
+
+            if (!name || !number || !uid) continue;
+
+            const duplicate = state.students.some(
+                student =>
+                    student.number.toLowerCase() === number.toLowerCase() ||
+                    student.uid === uid
+            );
+
+            if (duplicate) continue;
+
+            state.students.push({
+                id: crypto.randomUUID(),
+                name,
+                number,
+                uid,
+                schoolId: state.selectedSchool,
+                classId: state.selectedClass,
+                arrival: "",
+                departure: "",
+                attendance: "Not verified"
+            });
+
+            imported++;
+        }
+
+        renderStudents();
+        updateStatistics();
+
+        alert(imported + " students imported successfully.");
+
+    } catch (error) {
+        alert("Import failed: " + error.message);
+    }
+
+    event.target.value = "";
+}
+
+// ============================================
+// 9. DASHBOARD STATISTICS
+// ============================================
+
+function updateStatistics() {
+    $("totalStudents").textContent =
+        state.students.length;
+
+    // Actual attendance will come from Flask.
+    $("presentStudents").textContent = "—";
+    $("absentStudents").textContent = "—";
+
+    // A configured device is not necessarily connected.
+    $("connectedDevices").textContent = "0";
+}
+
+// ============================================
+// 10. FLASK SERVER CONNECTION
+// ============================================
 
 function validateHost(value) {
     try {
         const url = new URL(value);
 
-        if (!["http:", "https:"].includes(url.protocol)) {
-            return false;
+        if (!["https:", "http:"].includes(url.protocol)) {
+            return null;
         }
 
         if (
@@ -62,292 +584,233 @@ function validateHost(value) {
             !["localhost", "127.0.0.1"].includes(url.hostname) &&
             !/^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(url.hostname)
         ) {
-            return false;
+            return null;
         }
 
         return url.origin;
+
     } catch {
-        return false;
+        return null;
     }
 }
 
-// ------------------------------------------
-// CONNECT FLASK SERVER
-// ------------------------------------------
-
 async function connectFlask() {
-
-    const host = validateHost(flaskHostInput.value.trim());
-    const privateKey = privateKeyInput.value.trim();
+    const host = validateHost($("flaskHost").value.trim());
+    const key = $("privateKey").value.trim();
 
     if (!host) {
-        setStatus(flaskStatus, "Enter a valid Flask host address.");
+        status($("flaskStatus"), "Enter a valid Flask host.");
         return;
     }
 
-    if (!privateKey) {
-        setStatus(flaskStatus, "Enter your private authentication key.");
+    if (!key) {
+        status($("flaskStatus"), "Enter your private key.");
         return;
     }
 
     const button = $("connectFlask");
-    button.disabled = true;
-    button.textContent = "Connecting...";
 
-    appState.flaskConnected = false;
-    appState.authToken = null;
+    button.disabled = true;
+    button.textContent = "Checking server...";
+
+    state.flaskConnected = false;
+    state.authToken = null;
 
     try {
+        const health = await fetch(host + "/health", {
+            method: "GET"
+        });
 
-        // First check whether Flask is reachable.
-
-        const healthResponse = await fetch(
-            `${host}/health`,
-            { method: "GET" }
-        );
-
-        if (!healthResponse.ok) {
+        if (!health.ok) {
             throw new Error("Flask health check failed.");
         }
 
-        // Authenticate with the protected Flask endpoint.
-        // This endpoint will be implemented in our Flask backend.
-
-        const authResponse = await fetch(
-            `${host}/api/web/authenticate`,
+        const auth = await fetch(
+            host + "/api/web/authenticate",
             {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    private_key: privateKey
+                    private_key: key
                 })
             }
         );
 
-        const result = await authResponse.json();
+        const result = await auth.json();
 
-        if (!authResponse.ok || !result.token) {
+        if (!auth.ok || !result.token) {
             throw new Error(
                 result.message || "Authentication failed."
             );
         }
 
-        appState.flaskHost = host;
-        appState.authToken = result.token;
-        appState.flaskConnected = true;
+        state.flaskHost = host;
+        state.authToken = result.token;
+        state.flaskConnected = true;
 
-        setStatus(
-            flaskStatus,
-            "Flask connected and authenticated!",
+        status(
+            $("flaskStatus"),
+            "Flask authenticated successfully.",
             true
         );
 
-        privateKeyInput.value = "";
+        $("deviceOverview").textContent =
+            "Flask authenticated";
 
     } catch (error) {
-
-        appState.flaskConnected = false;
-        appState.authToken = null;
-
-        setStatus(
-            flaskStatus,
-            error.message || "Unable to connect to Flask."
+        status(
+            $("flaskStatus"),
+            "Connection failed: " + error.message
         );
 
     } finally {
+        // Never retain the private key in the input.
+        $("privateKey").value = "";
 
         button.disabled = false;
-        button.textContent = "Connect Flask Server";
+        button.textContent = "Test Flask Connection";
     }
 }
 
-// ------------------------------------------
-// CONFIGURE ESP8266
-// ------------------------------------------
+// ============================================
+// 11. ESP8266 CONFIGURATION
+// ============================================
 
-function connectESP() {
+function configureESP() {
+    const ip = $("espIP").value.trim();
+    const name = $("deviceName").value.trim();
 
-    const ip = espIPInput.value.trim();
-
-    const validIPv4 =
+    const validIP =
         /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(ip);
 
-    if (!validIPv4) {
-        setStatus(espStatus, "Enter a valid NodeMCU IPv4 address.");
+    if (!validIP) {
+        status($("espStatus"), "Enter a valid IPv4 address.");
         return;
     }
 
-    if (!appState.flaskConnected) {
-        setStatus(
-            espStatus,
-            "Authenticate Flask before configuring the device."
-        );
+    if (!name) {
+        status($("espStatus"), "Enter a device name.");
         return;
     }
 
-    appState.espIP = ip;
+    state.espIP = ip;
 
-    setStatus(
-        espStatus,
-        `ESP8266 IP configured: ${ip}. Device connectivity must still be verified.`,
+    status(
+        $("espStatus"),
+        name + " configured at " + ip +
+        ". Hardware connection not yet verified.",
         true
     );
 
-    // The ESP8266 will communicate with Flask.
-    // Entering its IP here does not establish a
-    // physical or network connection by itself.
+    // Actual device communication will be implemented
+    // through the Flask backend and ESP8266 firmware.
 }
 
-// ------------------------------------------
-// SCHOOL MANAGEMENT
-// ------------------------------------------
+// ============================================
+// 12. STUDENT CSV EXPORT
+// ============================================
 
-function addSchool() {
-
-    const input = $("schoolName");
-    const name = input.value.trim();
-
-    if (!name) {
-        alert("Please enter a school name.");
+function exportStudents() {
+    if (state.students.length === 0) {
+        alert("There are no registered students to export.");
         return;
     }
 
-    const school = {
-        id: Date.now(),
-        name: name
-    };
+    const rows = [
+        ["full_name", "student_number", "rfid_uid", "class"]
+    ];
 
-    appState.schools.push(school);
+    state.students.forEach(student => {
+        const classItem = state.classes.find(
+            item => item.id === student.classId
+        );
 
-    const list = $("schoolList");
-    const item = document.createElement("button");
-
-    item.type = "button";
-    item.textContent = name;
-    item.style.margin = "8px";
-    item.addEventListener("click", () => {
-        appState.selectedSchool = school.id;
-
-        document.querySelectorAll("#schoolList button")
-            .forEach(button => {
-                button.style.background = "#64748b";
-            });
-
-        item.style.background = "#2563eb";
-
-        renderClasses();
+        rows.push([
+            student.name,
+            student.number,
+            student.uid,
+            classItem ? classItem.name : ""
+        ]);
     });
 
-    list.appendChild(item);
+    const csv = rows.map(row =>
+        row.map(value =>
+            '"' + String(value).replace(/"/g, '""') + '"'
+        ).join(",")
+    ).join("\r\n");
 
-    input.value = "";
-}
-
-// ------------------------------------------
-// CLASS MANAGEMENT
-// ------------------------------------------
-
-function addClass() {
-
-    if (!appState.selectedSchool) {
-        alert("Please add and select a school first.");
-        return;
-    }
-
-    const input = $("className");
-    const name = input.value.trim();
-
-    if (!name) {
-        alert("Please enter a class name.");
-        return;
-    }
-
-    const alreadyExists = appState.classes.some(
-        item =>
-            item.schoolId === appState.selectedSchool &&
-            item.name.toLowerCase() === name.toLowerCase()
+    const blob = new Blob(
+        [csv],
+        { type: "text/csv;charset=utf-8;" }
     );
 
-    if (alreadyExists) {
-        alert("This class already exists in the selected school.");
-        return;
-    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
 
-    appState.classes.push({
-        id: Date.now(),
-        schoolId: appState.selectedSchool,
-        name: name
-    });
+    link.href = url;
+    link.download = "jspark-students.csv";
+    link.click();
 
-    input.value = "";
-
-    renderClasses();
+    URL.revokeObjectURL(url);
 }
 
-// ------------------------------------------
-// DISPLAY CLASSES
-// ------------------------------------------
+// ============================================
+// 13. NAVIGATION
+// ============================================
 
-function renderClasses() {
+function setupNavigation() {
+    document.querySelectorAll(".nav-link").forEach(link => {
 
-    const list = $("classList");
-    list.replaceChildren();
+        link.addEventListener("click", () => {
 
-    const classes = appState.classes.filter(
-        item => item.schoolId === appState.selectedSchool
-    );
+            document.querySelectorAll(".nav-link")
+                .forEach(item => item.classList.remove("active"));
 
-    if (classes.length === 0) {
-        const message = document.createElement("p");
-        message.textContent = "No classes added yet.";
-        list.appendChild(message);
-        return;
-    }
+            link.classList.add("active");
+        });
 
-    classes.forEach(item => {
-
-        const card = document.createElement("div");
-
-        card.textContent = item.name;
-        card.style.padding = "12px";
-        card.style.marginTop = "10px";
-        card.style.background = "#eff6ff";
-        card.style.borderRadius = "8px";
-
-        list.appendChild(card);
     });
 }
 
-// ------------------------------------------
-// EVENT LISTENERS
-// ------------------------------------------
+// ============================================
+// 14. APPLICATION STARTUP
+// ============================================
 
-$("connectFlask").addEventListener(
-    "click",
-    connectFlask
-);
+function startApplication() {
 
-$("connectESP").addEventListener(
-    "click",
-    connectESP
-);
+    createStudentClassSelector();
 
-$("addSchool").addEventListener(
-    "click",
-    addSchool
-);
+    loadData();
 
-$("addClass").addEventListener(
-    "click",
-    addClass
-);
+    updateStudentClassSelector();
 
-// ------------------------------------------
-// INITIALIZATION
-// ------------------------------------------
+    updateStatistics();
 
-console.log(
-    "J-SPARK SMART ATTENDANCE V3 initialized."
-);
+    setupNavigation();
+
+    $("addSchool").addEventListener("click", addSchool);
+
+    $("addClass").addEventListener("click", addClass);
+
+    $("addStudent").addEventListener("click", addStudent);
+
+    $("studentFile").addEventListener("change", importStudents);
+
+    $("connectFlask").addEventListener("click", connectFlask);
+
+    $("connectESP").addEventListener("click", configureESP);
+
+    $("exportReport").textContent = "Export Student CSV";
+
+    $("exportReport").addEventListener("click", exportStudents);
+
+    $("selectedSchool").addEventListener("change", event => {
+        selectSchool(event.target.value);
+    });
+
+    console.log("J-SPARK SMART ATTENDANCE V3 ready.");
+}
+
+document.addEventListener("DOMContentLoaded", startApplication);
